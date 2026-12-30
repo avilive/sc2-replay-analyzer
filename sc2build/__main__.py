@@ -96,7 +96,7 @@ def show(args):
     print("%s | версия %s | длительность %s" % (r.map_name, r.version, clock(r.frames)))
     for p in chosen(r, args):
         print("\nИгрок %d: %s (%s), результат: %s" % (p.pid, p.name, p.race, p.result or "неизвестен"))
-        print("%6s  %5s  %s" % ("Время", "Лимит", "Действие"))
+        print("%6s  %7s  %s" % ("Время", "Лимит", "Действие"))
         for it in p.items:
             if args.until and it.start > args.until:
                 break
@@ -105,8 +105,8 @@ def show(args):
             note = STATUS.get(it.status, "")
             if it.approx:
                 note = "время завершения, начало неизвестно"
-            print("%6s  %5d  %s%s%s" % (
-                clock(it.start), int(it.supply), pretty(it.name),
+            print("%6s  %3d/%-3d  %s%s%s" % (
+                clock(it.start), int(it.supply), snapshot(p, it.start).supply_cap, pretty(it.name),
                 " x%d" % it.count if it.count > 1 else "",
                 "  (%s)" % note if note else ""))
 

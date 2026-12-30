@@ -35,7 +35,7 @@ class BuildItem:
     kind: str                  # worker | unit | building | morph | upgrade | other
     done: int | None = None    # цикл завершения
     count: int = 1
-    supply: float = 0          # занятый лимит прямо перед началом
+    supply: float = 0          # занятый лимит сразу после начала, как в клиенте игры
     status: str = "done"       # done | lost (отменено/уничтожено) | unfinished
     approx: bool = False       # начало неизвестно, показано завершение
     producer: int | None = None
@@ -76,9 +76,6 @@ class PlayerBuild:
     lives: list = field(default_factory=list)
     minerals: dict = field(default_factory=dict)        # цена юнитов, для самопроверки
     unknown_supply: set = field(default_factory=set)    # юниты без лимита в справочнике
-
-    def supply_before(self, frame):
-        return sum(d for f, d in self.supply_changes if f < frame)
 
     def supply_at(self, frame):
         return sum(d for f, d in self.supply_changes if f <= frame)
@@ -371,6 +368,6 @@ def parse(path):
         b.raw_items = list(b.items)
         b.items = _merge_same_moment(b.items)
         for it in b.items + b.raw_items:
-            it.supply = b.supply_before(it.start)
+            it.supply = b.supply_at(it.start)
     return ReplayBuild(str(path), replay.map_name, replay.release_string,
                        replay.frames, list(builds.values()))

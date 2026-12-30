@@ -2,6 +2,7 @@
 import unittest
 
 from sc2build import gamedata as gd
+from sc2build.__main__ import clock
 from sc2build.state import snapshot
 
 from .fake import FakeReplay
@@ -15,7 +16,7 @@ class SupplyUsed(unittest.TestCase):
         build = r.build()
         start = 1000 - 272
         self.assertEqual([build.supply_at(f) for f in (0, start - 1, start, 1000)], [12, 12, 13, 13])
-        self.assertEqual(build.items[0].supply, 12)      # в строке - лимит до действия
+        self.assertEqual(build.items[0].supply, 13)      # в строке - лимит после начала
 
     def test_same_moment_items_share_supply(self):
         r = FakeReplay()
@@ -23,9 +24,9 @@ class SupplyUsed(unittest.TestCase):
         for _ in range(2):
             r.born(1000, "SCV", ability="CommandCenterTrain", creator=cc)
         build = r.build()
-        self.assertEqual([(i.count, i.supply) for i in build.items], [(2, 12)])
+        self.assertEqual([(i.count, i.supply) for i in build.items], [(2, 14)])
         # исходные строки остаются отдельными: на них опирается сравнение
-        self.assertEqual([(i.count, i.supply) for i in build.raw_items], [(1, 12), (1, 12)])
+        self.assertEqual([(i.count, i.supply) for i in build.raw_items], [(1, 14), (1, 14)])
 
     def test_death_frees_supply(self):
         r = FakeReplay()
@@ -58,6 +59,23 @@ class SupplyUsed(unittest.TestCase):
         self.assertEqual((r.build(1).supply_at(0), r.build(2).supply_at(0)), (2, 1))
 
 
+    def test_rows_match_game_client(self):
+        # Экран Build Order клиента, Lockdown LE, 9:51: SCV 19, Reaper 20, а Orbital
+        # Command и Factory лимит не меняют. Значит, клиент показывает его после начала.
+        def at(minutes, seconds):
+            return round((minutes * 60 + seconds + 0.5) * gd.LOOPS_PER_SECOND)
+
+        r = FakeReplay()
+        cc, *_ = r.start("CommandCenter", *["SCV"] * 18)
+        r.born(at(1, 17) + 272, "SCV", ability="CommandCenterTrain", creator=cc)
+        r.born(at(1, 26) + 717, "Reaper", ability="BarracksTrain", creator=1)
+        r.morph(at(1, 29) + 560, cc, "OrbitalCommand")
+        r.init(at(1, 40), "Factory", done=at(1, 40) + 960)
+        self.assertEqual([(clock(i.start), i.name, i.supply) for i in r.build().items], [
+            ("1:17", "SCV", 19), ("1:26", "Reaper", 20),
+            ("1:29", "OrbitalCommand", 20), ("1:40", "Factory", 20)])
+
+
 class ZergSupply(unittest.TestCase):
     def setUp(self):
         self.r = FakeReplay(("Zerg", "Terran"))
@@ -75,7 +93,7 @@ class ZergSupply(unittest.TestCase):
         build = self.r.build()
         self.assertEqual([build.supply_at(f) for f in (499, 500, 1540, 1541, 2000)],
                          [12, 11, 11, 11, 11])
-        self.assertEqual(build.items[0].supply, 12)
+        self.assertEqual(build.items[0].supply, 11)
         self.assertEqual([snapshot(build, f).workers for f in (499, 500, 1540, 1541)], [12, 11, 11, 11])
 
     def test_cancelled_building_returns_drone(self):
