@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Анализ реплеев</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f5f7; --panel: #ffffff; --line: #d9dfe5; --text: #17212b; --muted: #5b6875;
+  --accent: #0b66a8; --accent-soft: #e2eef8; --earlier: #0f7a4d; --later: #b3431f;
+  --terran: #b3431f; --zerg: #7a3fa8; --protoss: #8a6a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f151b; --panel: #172029; --line: #2a3743; --text: #e4eaf0; --muted: #98a6b3;
+    --accent: #6bb5ee; --accent-soft: #1d3345; --earlier: #5fcf9b; --later: #f0936f;
+    --terran: #f0936f; --zerg: #c79aeb; --protoss: #e0c15a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+button, select, input { font: inherit; color: inherit; }
+.app { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 100vh; }
+aside { border-right: 1px solid var(--line); background: var(--panel); padding: 16px 12px; }
+aside h1 { font-size: 17px; margin: 0 4px 2px; }
+#folder { color: var(--muted); font-size: 12px; margin: 0 4px 12px; overflow-wrap: anywhere; }
+#list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+#list button { width: 100%; text-align: left; border: 1px solid transparent; background: none; border-radius: 6px; padding: 8px 10px; cursor: pointer; }
+#list button:hover { background: var(--accent-soft); }
+#list button[aria-current=true] { background: var(--accent-soft); border-color: var(--accent); }
+#list strong { display: block; font-weight: 600; }
+#list span { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+main { padding: 16px 24px 48px; min-width: 0; }
+nav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+nav button { border: 0; background: none; padding: 8px 14px; cursor: pointer; border-bottom: 2px solid transparent; color: var(--muted); }
+nav button[aria-selected=true] { color: var(--text); border-color: var(--accent); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h2 { font-size: 20px; margin: 0; }
+h3 { font-size: 16px; margin: 0 0 8px; }
+.sub { color: var(--muted); margin: 2px 0 12px; }
+.time { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 10px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.time input[type=range] { flex: 1; min-width: 180px; accent-color: var(--accent); }
+.time output { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 68px; }
+.step { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.players { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; min-width: 0; }
+.who { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 10px; }
+.who b { font-size: 17px; overflow-wrap: anywhere; }
+.Terran { color: var(--terran); } .Zerg { color: var(--zerg); } .Protoss { color: var(--protoss); }
+.key { display: flex; gap: 26px; margin-bottom: 10px; }
+.key div { color: var(--muted); font-size: 13px; }
+.key b { display: block; font-size: 22px; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; }
+dl { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 5px 10px; margin: 0; }
+dt { color: var(--muted); } dd { margin: 0; }
+dd i { font-style: normal; color: var(--muted); display: block; }
+.state { min-height: 330px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 5px; }
+/* Плитка тёмная в обеих темах: значки игры нарисованы для тёмного фона. */
+.tile { position: relative; width: 54px; height: 54px; border: 1px solid #2f7d5b; border-radius: 5px; background: #1a2320; color: #fff; overflow: hidden; }
+.tile img { display: block; width: 100%; height: 100%; }
+.tile b { position: absolute; right: 3px; bottom: 0; font-size: 17px; line-height: 1.2; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #000, 0 0 3px #000, 1px 1px 1px #000; }
+.tile .name { display: block; padding: 3px; font-size: 10px; line-height: 1.15; overflow-wrap: anywhere; }
+.tile.wip { border-style: dashed; border-color: #8a97a3; }
+.tile.wip img { opacity: .5; }
+.tile.wip b { font-size: 14px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.n { text-align: right; white-space: nowrap; }
+.go { border: 0; background: none; padding: 0; cursor: pointer; color: var(--accent); }
+tr.future td { opacity: .5; }
+.note { color: var(--muted); font-size: 13px; }
+.earlier { color: var(--earlier); } .later { color: var(--later); }
+.b-start { border-left: 1px solid var(--line); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 0 0 12px; }
+.pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.pick label { display: block; font-weight: 600; }
+.pick select { width: 100%; margin-top: 4px; padding: 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.controls input[type=range] { width: 200px; accent-color: var(--accent); }
+.error { color: var(--later); }
+[hidden] { display: none !important; }
+@media (max-width: 820px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  aside { border-right: 0; border-bottom: 1px solid var(--line); }
+  #list { max-height: 210px; overflow-y: auto; }
+  main { padding: 12px 16px 40px; }
+  .players { grid-template-columns: minmax(0, 1fr); }
+  dl { grid-template-columns: 100px minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h1>Реплеи</h1>
+    <p id="folder"></p>
+    <ul id="list"></ul>
+  </aside>
+  <main>
+    <nav role="tablist">
+      <button role="tab" id="tab-game" aria-controls="game" aria-selected="true">Партия</button>
+      <button role="tab" id="tab-cmp" aria-controls="cmp" aria-selected="false">Сравнение</button>
+    </nav>
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <section id="game" role="tabpanel" aria-labelledby="tab-game">
+      <h2 id="title">Загрузка…</h2>
+      <p id="meta" class="sub"></p>
+      <div class="time">
+        <output id="clock" for="slider">0:00</output>
+        <button class="step" data-step="-10" aria-label="Назад на 10 секунд">−10 с</button>
+        <input id="slider" type="range" min="0" value="0" step="1" aria-label="Момент партии">
+        <button class="step" data-step="10" aria-label="Вперёд на 10 секунд">+10 с</button>
+        <label><input type="checkbox" id="workers"> рабочие в списке</label>
+      </div>
+      <div id="players" class="players"></div>
+    </section>
+
+    <section id="cmp" role="tabpanel" aria-labelledby="tab-cmp" hidden>
+      <div class="pick">
+        <label>Билд A<select id="pick-a"></select></label>
+        <label>Билд B<select id="pick-b"></select></label>
+      </div>
+      <div class="controls">
+        <label>До <output id="until-clock"></output> <input type="range" id="until" min="30" step="10"></label>
+        <label><input type="checkbox" id="all-units"> все юниты</label>
+        <label><input type="checkbox" id="cmp-workers"> рабочие</label>
+      </div>
+      <p id="cmp-note" class="sub"></p>
+      <div class="panel scroll"><h3>По минутам</h3><table id="minutes"></table></div>
+      <div class="panel scroll"><h3>По действиям</h3><table id="rows"></table></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const RACE = {Terran: "терран", Zerg: "зерг", Protoss: "протосс"};
+const RESULT = {Win: "победа", Loss: "поражение"};
+let icons = new Set(), library = [], current = null, stateRequest = 0, cmpRequest = 0, gameRequest = 0, comparison = null;
+
+// Весь текст из реплеев (ники, карты) вставляется только как текст, не как разметка.
+function el(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) k in node ? node[k] = v : node.setAttribute(k, v);
+  node.append(...children.filter(c => c !== null && c !== undefined).map(c => c instanceof Node ? c : String(c)));
+  return node;
+}
+
+async function api(path, params) {
+  let response;
+  try { response = await fetch("/api/" + path + "?" + new URLSearchParams(params || {})); }
+  catch { throw new Error("Нет связи с программой. Проверьте, что она запущена."); }
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+function showError(e) { $("error").textContent = e ? e.message : ""; $("error").hidden = !e; }
+
+// Значок с подписью в углу (количество или время готовности); без файла значка остаётся название.
+function tile([name, mark, icon], wip) {
+  const hint = wip ? `${name}: ${wip}${mark ? " " + mark : ""}` : `${name}: ${mark}`;
+  const box = el("div", {className: "tile" + (wip ? " wip" : ""), title: hint, role: "img"},
+    icons.has(icon) ? el("img", {src: `/icons/${icon}.png`, alt: ""}) : el("span", {className: "name"}, name),
+    mark ? el("b", {}, mark) : null);
+  box.setAttribute("aria-label", hint);
+  return box;
+}
+const day = iso => new Date(iso).toLocaleString("ru", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"});
+
+/* --- Партия --- */
+function drawList() {
+  $("list").replaceChildren(...library.map(r => {
+    if (r.error) return el("li", {}, el("span", {className: "error"}, `${r.file}: ${r.error}`));
+    const names = r.players.map(p => `${p.name} (${RACE[p.race] || p.race})`).join(" – ");
+    const button = el("button", {onclick: () => { openTab("game"); openGame(r.file).catch(showError); }},
+      el("strong", {}, r.map), el("span", {}, names), el("span", {}, `${day(r.date)}, ${r.length}`));
+    button.setAttribute("aria-current", current?.file === r.file);
+    return el("li", {}, button);
+  }));
+}
+
+async function openGame(file) {
+  const mine = ++gameRequest;
+  const data = await api("replay", {file});
+  if (mine !== gameRequest) return;
+  showError(null);
+  current = data;
+  drawList();
+  $("title").textContent = data.map;
+  $("meta").textContent = `Длительность ${data.length}, версия игры ${data.version}`;
+  $("slider").max = data.seconds;
+  $("players").replaceChildren(...data.players.map(p => el("div", {},
+    el("div", {className: "who"}, el("b", {}, p.name),
+      el("span", {className: p.race}, RACE[p.race] || p.race),
+      el("span", {className: "note"}, RESULT[p.result] || "результат неизвестен")),
+    el("div", {className: "panel state", id: "state-" + p.pid}),
+    el("div", {className: "panel scroll"}, el("h3", {}, "Билд-ордер"), el("table", {id: "build-" + p.pid})))));
+  drawBuilds();
+  setTime(Math.min(300, data.seconds));
+}
+
+function drawBuilds() {
+  for (const p of current.players) {
+    const rows = p.items.filter(i => $("workers").checked || i.kind !== "worker").map(i => {
+      const at = Math.min(Math.ceil(i.start), current.seconds);
+      const row = el("tr", {},
+        el("td", {className: "n"}, el("button", {className: "go", title: "Перейти к этому моменту", onclick: () => setTime(at)},
+          (i.approx ? "~" : "") + i.clock)),
+        el("td", {className: "n"}, `${i.supply}/${i.cap}`),
+        el("td", {}, i.name + (i.count > 1 ? ` ×${i.count}` : ""), " ",
+          el("span", {className: "note"}, i.approx ? "время завершения" : i.note)));
+      row.at = i.start;
+      return row;
+    });
+    $("build-" + p.pid).replaceChildren(
+      el("thead", {}, el("tr", {}, el("th", {className: "n"}, "Время"), el("th", {className: "n"}, "Лимит"), el("th", {}, "Действие"))),
+      el("tbody", {}, ...rows));
+  }
+  markFuture();
+}
+
+function markFuture() {
+  const t = +$("slider").value;
+  for (const row of document.querySelectorAll("#players tbody tr")) row.classList.toggle("future", row.at > t);
+}
+
+function setTime(t) {
+  if (!current) return;
+  $("slider").value = t;
+  $("clock").textContent = fmt(+$("slider").value);
+  $("slider").setAttribute("aria-valuetext", $("clock").textContent);
+  markFuture();
+  loadState().catch(showError);
+}
+
+async function loadState() {
+  const mine = ++stateRequest;
+  const data = await api("state", {file: current.file, t: $("slider").value});
+  if (mine !== stateRequest) return;      // пришёл ответ для уже сдвинутого ползунка
+  showError(null);
+  for (const s of data.players) drawState($("state-" + s.pid), s);
+}
+
+function drawState(box, s) {
+  const lines = [];
+  const add = (title, text, wip) => lines.push(el("dt", {}, title), el("dd", {}, text, wip ? el("i", {}, wip) : null));
+  const strip = (title, tiles) => {
+    if (tiles.length) lines.push(el("dt", {}, title), el("dd", {className: "tiles"}, ...tiles));
+  };
+  strip("Юниты", s.units.map(u => tile(u)));
+  strip("Готовятся", s.unitsWip.map(u => tile(u, "готовится")));
+  strip("Здания", s.buildings.map(b => tile(b)));
+  strip("Строятся", s.buildingsWip.map(b => tile(b, b[1] ? "строится, готово в" : "не достроено")));
+  add("Улучшения", s.upgrades.map(([n, d]) => `${n} (${d})`).join(", ") || "нет",
+    s.upgradesWip.length ? "в работе: " + s.upgradesWip.map(([n, pct, d]) => d ? `${n} ${pct}%, до ${d}` : `${n}, не завершено`).join("; ") : "");
+  const extra = [s.workersWip && `строится ${s.workersWip}`, s.mules && `MULE ${s.mules}`].filter(Boolean).join(", ");
+  box.replaceChildren(
+    el("div", {className: "key"},
+      el("div", {}, el("b", {}, `${s.supply}/${s.cap}`), "лимит"),
+      el("div", {}, el("b", {}, s.workers), "рабочие" + (extra ? ` (${extra})` : "")),
+      el("div", {}, el("b", {}, s.armySupply), "лимит армии"),
+      s.larvae === null ? null : el("div", {}, el("b", {}, s.larvae), "личинки")),
+    el("dl", {}, ...lines));
+}
+
+/* --- Сравнение --- */
+function fillPicks() {
+  const games = library.filter(r => !r.error);
+  const counts = {};
+  for (const r of games) for (const p of r.players) if (p.human) counts[p.name] = (counts[p.name] || 0) + 1;
+  const me = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+  for (const id of ["pick-a", "pick-b"]) {
+    $(id).replaceChildren(...games.map(r => el("optgroup", {label: `${r.map}, ${day(r.date)}, ${r.length}`},
+      ...r.players.map(p => el("option", {value: JSON.stringify([r.file, p.pid])},
+        `${p.name} (${RACE[p.race] || p.race}), ${r.map}, ${day(r.date)}, ${RESULT[p.result] || "?"}`)))));
+  }
+  // по умолчанию: две последние партии самого частого игрока
+  const own = games.flatMap(r => r.players.filter(p => p.name === me).map(p => JSON.stringify([r.file, p.pid])));
+  if (own.length > 1) { $("pick-a").value = own[1]; $("pick-b").value = own[0]; }
+}
+
+async function loadCompare() {
+  if (!$("pick-a").value) return;
+  const mine = ++cmpRequest;
+  const [a, pa] = JSON.parse($("pick-a").value), [b, pb] = JSON.parse($("pick-b").value);
+  const data = await api("compare", {a, pa, b, pb});
+  if (mine !== cmpRequest) return;
+  showError(null);
+  const first = !comparison;
+  comparison = data;
+  $("until").max = Math.max(30, Math.ceil(data.until / 10) * 10);
+  if (first) $("until").value = 300;
+  drawCompare();
+}
+
+const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n);
+const signedClock = s => (s > 0 ? "+" : s < 0 ? "−" : "") + fmt(Math.abs(s));
+
+function drawCompare() {
+  const until = +$("until").value;
+  $("until-clock").textContent = fmt(Math.min(until, comparison.until));
+  $("cmp-note").textContent = "Разница = B минус A: минус значит, что B сделал раньше или при меньшем лимите."
+    + (comparison.crossRace ? " Расы разные, поэтому попарно сопоставлены только базы, газ, снабжение и рабочие." : "");
+
+  const titles = ["Лимит", "Рабочие", "Лимит армии", "Базы"];
+  $("minutes").replaceChildren(
+    el("thead", {},
+      el("tr", {}, el("th", {}), ...titles.map(t => el("th", {colSpan: 3, className: "b-start"}, t))),
+      el("tr", {}, el("th", {}, "Время"), ...titles.flatMap(() => [
+        el("th", {className: "n b-start"}, "A"), el("th", {className: "n"}, "B"), el("th", {className: "n"}, "Разница")]))),
+    el("tbody", {}, ...comparison.minutes.filter(m => m.seconds <= until).map(m => el("tr", {}, el("td", {}, m.clock),
+      ...m.a.flatMap((x, i) => [el("td", {className: "n b-start"}, x), el("td", {className: "n"}, m.b[i]),
+        el("td", {className: "n"}, signed(m.b[i] - x))])))));
+
+  const rows = comparison.rows.filter(r => Math.min(r.a?.start ?? Infinity, r.b?.start ?? Infinity) <= until
+    && ($("all-units").checked || !r.repeated) && ($("cmp-workers").checked || !r.worker));
+  const numbered = new Set(rows.filter(r => r.number > 1).map(r => r.name));
+  const cells = i => i ? [el("td", {className: "n b-start"}, (i.approx ? "~" : "") + i.clock), el("td", {className: "n"}, i.supply)]
+    : [el("td", {className: "n b-start note"}, "нет"), el("td", {})];
+  $("rows").replaceChildren(
+    el("thead", {},
+      el("tr", {}, el("th", {}), ...["A", "B", "Разница"].map(t => el("th", {colSpan: 2, className: "b-start"}, t))),
+      el("tr", {}, el("th", {}, "Действие"), ...[1, 2, 3].flatMap(() => [
+        el("th", {className: "n b-start"}, "время"), el("th", {className: "n"}, "лимит")]))),
+    el("tbody", {}, ...rows.map(r => {
+      const notes = [r.a?.note && "A: " + r.a.note, r.b?.note && "B: " + r.b.note].filter(Boolean).join("; ");
+      const known = r.seconds !== null;
+      return el("tr", {},
+        el("td", {}, r.name + (r.number && numbered.has(r.name) ? ` #${r.number}` : ""), " ", el("span", {className: "note"}, notes)),
+        ...cells(r.a), ...cells(r.b),
+        el("td", {className: "n b-start " + (r.seconds < 0 ? "earlier" : r.seconds > 0 ? "later" : "")}, known ? signedClock(r.seconds) : ""),
+        el("td", {className: "n"}, known ? signed(r.supply) : ""));
+    })));
+}
+
+/* --- Управление --- */
+function openTab(name) {
+  for (const id of ["game", "cmp"]) {
+    $(id).hidden = id !== name;
+    $("tab-" + id).setAttribute("aria-selected", id === name);
+  }
+  if (name === "cmp") loadCompare().catch(showError);
+}
+$("tab-game").onclick = () => openTab("game");
+$("tab-cmp").onclick = () => openTab("cmp");
+$("slider").oninput = () => setTime(+$("slider").value);
+for (const b of document.querySelectorAll("[data-step]")) b.onclick = () => setTime(+$("slider").value + +b.dataset.step);
+$("workers").onchange = () => current && drawBuilds();
+$("pick-a").onchange = $("pick-b").onchange = () => loadCompare().catch(showError);
+$("until").oninput = $("all-units").onchange = $("cmp-workers").onchange = () => comparison && drawCompare();
+
+(async () => {
+  const data = await api("replays");
+  library = data.replays;
+  icons = new Set(data.icons);
+  $("folder").textContent = data.folder;
+  drawList();
+  fillPicks();
+  const first = library.find(r => !r.error);
+  if (first) await openGame(first.file);
+  else { $("title").textContent = "Реплеев нет"; $("meta").textContent = "Положите файлы .SC2Replay в папку и обновите страницу."; }
+})().catch(showError);
+</script>
+</body>
+</html>

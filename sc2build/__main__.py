@@ -1,28 +1,17 @@
-"""Консоль: python -m sc2build show|state <реплей> | compare <реплей> [реплей] | check <файл или папка>"""
+"""Консоль: python -m sc2build show|state <реплей> | compare <реплей> [реплей] | check <файл или папка> | web [папка] | icons [папка игры]"""
 import argparse
 import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from . import icons
 from .compare import compare as match_builds, milestones
-from .gamedata import BUILDING_GROUP_ORDER, DISPLAY_NAMES, LOOPS_PER_SECOND, SUPPLY_LIMIT
+from .gamedata import BUILDING_GROUP_ORDER, LOOPS_PER_SECOND, SUPPLY_LIMIT
 from .parser import parse
 from .state import snapshot
-
-STATUS = {"lost": "отменено/уничтожено", "unfinished": "не завершено"}
-
-
-def clock(frame):
-    s = int(frame / LOOPS_PER_SECOND)
-    return "%d:%02d" % (s // 60, s % 60)
-
-
-def pretty(name):
-    if name in DISPLAY_NAMES:
-        return DISPLAY_NAMES[name]
-    name = re.sub(r"([a-z])([A-Z0-9])", r"\1 \2", name)
-    return name[0].upper() + name[1:]
+from .text import STATUS, clock, pretty
+from .web import serve
 
 
 def parse_clock(text):
@@ -297,6 +286,14 @@ def main():
     c.add_argument("--details", type=int, default=0, metavar="N",
                    help="показать до N расхождений по каждому показателю состояния")
     c.set_defaults(run=check)
+    w = sub.add_parser("web", help="открыть страницу в браузере")
+    w.add_argument("folder", nargs="?", default="replays", help="папка с реплеями, по умолчанию replays")
+    w.add_argument("--port", type=int, default=8765)
+    w.add_argument("--no-browser", action="store_true", help="не открывать браузер")
+    w.set_defaults(run=lambda a: serve(a.folder, a.port, not a.no_browser))
+    i = sub.add_parser("icons", help="заново извлечь иконки из установленной игры")
+    i.add_argument("game", nargs="?", help="папка StarCraft II, если не найдена сама")
+    i.set_defaults(run=lambda a: icons.run(a.game))
     args = ap.parse_args()
     args.run(args)
 
