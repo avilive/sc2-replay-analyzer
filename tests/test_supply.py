@@ -8,6 +8,16 @@ from sc2build.state import snapshot
 from .fake import FakeReplay
 
 
+class SupplyCap(unittest.TestCase):
+    def test_bases_gave_less_in_5_0_16(self):
+        for version, cap in (("5.0.15.95841", 23), ("5.0.16.97563", 21), ("5.0.17.98745", 23)):
+            with self.subTest(version):
+                r = FakeReplay()
+                r.release_string = version
+                r.start("OrbitalCommand", "SupplyDepot")
+                self.assertEqual(snapshot(r.build(), 10).supply_cap, cap)
+
+
 class SupplyUsed(unittest.TestCase):
     def test_production_counts_from_its_start(self):
         r = FakeReplay()

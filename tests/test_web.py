@@ -35,7 +35,8 @@ class Web(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-        self.server = web.make_server(self.folder, 0, self.icons)
+        self.reference = Path(tmp.name) / "reference"
+        self.server = web.make_server(self.folder, 0, self.icons, self.reference)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -68,9 +69,41 @@ class Web(unittest.TestCase):
                          (200, 2, 23, [["SCV", 2, "SCV"], ["Marine", 1, "Marine"]]))
         self.assertEqual(me["buildings"], [["Command Center", 1, "CommandCenter"], ["Supply Depot", 1, "SupplyDepot"]])
 
+    def test_build_order_icons(self):
+        r = FakeReplay()
+        r.start("CommandCenter", "SCV")
+        r.init(400, "RefineryRich", done=900)
+        r.born(3000, "VikingFighter", ability="StarportTrain", creator=1)
+        r.upgraded(5000, "Stimpack")
+        with mock.patch.object(web, "_parsed", return_value=r.parse()):
+            _, data = self.api("replay", file="game.SC2Replay")
+        self.assertEqual({i["name"]: i["icon"] for i in data["players"][0]["items"]},
+                         {"Refinery Rich": "Refinery", "Viking": "Viking", "Stimpack": "Stimpack"})
+
+    def test_upgrades_in_state(self):
+        r = FakeReplay()
+        r.start("CommandCenter", "SCV")
+        r.upgraded(5000, "MedivacCaduceusReactor")
+        r.command(5000, "ResearchStimpack")
+        r.upgraded(7240, "Stimpack")
+        with mock.patch.object(web, "_parsed", return_value=r.parse()):
+            _, data = self.api("state", file="game.SC2Replay", t=275)
+        me = data["players"][0]
+        self.assertEqual(me["upgrades"], [["Medivac Caduceus Reactor", "3:43", "MedivacCaduceusReactor"]])
+        self.assertEqual(me["upgradesWip"], [["Stimpack", 51, "5:23", "Stimpack"]])
+
     def test_compare(self):
         status, data = self.api("compare", a="game.SC2Replay", pa=1, b="game.SC2Replay", pb=2)
         self.assertEqual((status, data["rows"][0]["seconds"]), (200, -3))
+
+    def test_compare_icons_of_different_races(self):
+        r = FakeReplay(races=("Terran", "Protoss"))
+        r.init(466, "SupplyDepot", pid=1, done=946)
+        r.init(383, "Pylon", pid=2, done=783)
+        with mock.patch.object(web, "_parsed", return_value=r.parse()):
+            _, data = self.api("compare", a="game.SC2Replay", pa=1, b="game.SC2Replay", pb=2)
+        row = data["rows"][0]
+        self.assertEqual((row["name"], row["a"]["icon"], row["b"]["icon"]), ("Снабжение", "SupplyDepot", "Pylon"))
 
     def test_broken_file_does_not_hide_the_list(self):
         status, data = self.api("replays")

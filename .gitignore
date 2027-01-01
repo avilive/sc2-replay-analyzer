@@ -8,4 +8,5 @@ icons/
 
 # реплеи: личные файлы, в репозиторий не входят
 replays/
+reference/
 *.SC2Replay

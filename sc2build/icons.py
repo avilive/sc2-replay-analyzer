@@ -1,4 +1,4 @@
-"""Иконки юнитов и зданий из установленной игры.
+"""Иконки юнитов, зданий и улучшений из установленной игры.
 
 Графика принадлежит Blizzard, поэтому в репозиторий она не входит: каждый извлекает её
 из своей копии игры в локальную папку icons.
@@ -28,7 +28,7 @@ BUILDINGS = {
               "Reactor TechLab",
     "zerg": "Hatchery Lair Hive Extractor SpawningPool EvolutionChamber RoachWarren BanelingNest "
             "HydraliskDen LurkerDen Spire GreaterSpire InfestationPit UltraliskCavern NydusNetwork "
-            "SpineCrawler SporeCrawler",
+            "SpineCrawler SporeCrawler NydusCanal",
     "protoss": "Nexus Pylon Assimilator Gateway WarpGate Forge CyberneticsCore TwilightCouncil "
                "RoboticsFacility RoboticsBay Stargate FleetBeacon TemplarArchive DarkShrine "
                "PhotonCannon ShieldBattery",
@@ -38,10 +38,84 @@ FILE_NAMES = {
     "Hellbat": "btn-unit-terran-hellionbattlemode",
     "VoidRay": "btn-unit-protoss-warpray",
     "OrbitalCommand": "btn-techupgrade-terran-orbitalcommand",
+    "NydusCanal": "btn-building-zerg-nydusworm",
     "SensorTower": "btn-building-terran-sensordome",
     "RoboticsBay": "btn-building-protoss-roboticssupportbay",
     "TemplarArchive": "btn-building-protoss-templararchives",
 }
+
+# Улучшения: имя в реплее -> файл, по полю Icon в данных самой игры (gamedata/upgradedata.xml).
+UPGRADES = {
+    "Stimpack": "btn-ability-terran-stimpack-color",
+    "ShieldWall": "btn-techupgrade-terran-combatshield-color",
+    "PunisherGrenades": "btn-ability-terran-punishergrenade-color",
+    "HighCapacityBarrels": "btn-upgrade-terran-infernalpreigniter",
+    "DrillClaws": "btn-upgrade-terran-researchdrillingclaws",
+    "SmartServos": "btn-upgrade-terran-transformationservos",
+    "CycloneLockOnDamageUpgrade": "btn-upgrade-terran-magfieldaccelerator",
+    "BansheeCloak": "btn-ability-terran-cloak-color",
+    "BansheeSpeed": "btn-upgrade-terran-hyperflightrotors",
+    "InterferenceMatrix": "btn-upgrade-terran-interferencematrix",
+    "RavenCorvidReactor": "btn-upgrade-terran-corvidreactor",
+    "MedivacCaduceusReactor": "btn-upgrade-terran-caduceusreactor",
+    "LiberatorAGRangeUpgrade": "btn-upgrade-terran-advanceballistics",
+    "BattlecruiserEnableSpecializations": "btn-ability-terran-yamatogun-color",
+    "PersonalCloaking": "btn-ability-terran-cloak-color",
+    "HiSecAutoTracking": "btn-upgrade-terran-hisecautotracking",
+    "TerranBuildingArmor": "btn-upgrade-terran-buildingarmor",
+    "Burrow": "btn-ability-zerg-burrow-color",
+    "overlordspeed": "btn-upgrade-zerg-pneumatizedcarapace",
+    "zerglingmovementspeed": "btn-upgrade-zerg-metabolicboost",
+    "zerglingattackspeed": "btn-upgrade-zerg-adrenalglands",
+    "CentrificalHooks": "btn-upgrade-zerg-centrifugalhooks",
+    "GlialReconstitution": "btn-upgrade-zerg-glialreconstitution",
+    "TunnelingClaws": "btn-upgrade-zerg-tunnelingclaws",
+    "EvolveGroovedSpines": "btn-upgrade-zerg-hotsgroovedspines",
+    "EvolveMuscularAugments": "btn-upgrade-zerg-evolvemuscularaugments",
+    "Frenzy": "btn-upgrade-zerg-frenzy",
+    "DiggingClaws": "btn-upgrade-zerg-adaptivetalons",
+    "LurkerRange": "btn-upgrade-kerrigan-seismicspines",
+    "NeuralParasite": "btn-ability-zerg-neuralparasite-color",
+    "MicrobialShroud": "btn-ability-zerg-darkswarm",
+    "ChitinousPlating": "btn-upgrade-zerg-chitinousplating",
+    "AnabolicSynthesis": "btn-upgrade-zerg-anabolicsynthesis",
+    "WarpGateResearch": "btn-building-protoss-warpgate",
+    "Charge": "btn-ability-protoss-charge-color",
+    "BlinkTech": "btn-ability-protoss-blink-color",
+    "AdeptPiercingAttack": "btn-upgrade-protoss-resonatingglaives-orange",
+    "PsiStormTech": "btn-ability-protoss-psistorm-color",
+    "DarkTemplarBlinkUpgrade": "btn-ability-protoss-stealth-blink",
+    "ObserverGraviticBooster": "btn-upgrade-protoss-graviticbooster",
+    "GraviticDrive": "btn-upgrade-protoss-graviticdrive",
+    "ExtendedThermalLance": "btn-upgrade-protoss-extendedthermallance",
+    "PhoenixRangeUpgrade": "btn-upgrade-protoss-phoenixrange",
+    "VoidRaySpeedUpgrade": "btn-upgrade-protoss-fluxvanes",
+    "TempestGroundAttackUpgrade": "btn-ability-protoss-disruptionblast",
+    # в данных игры без иконки, файлы подобраны по названию
+    "BosonicCore": "btn-upgrade-protoss-researchbosoniccore",
+    "GravitySling": "btn-upgrade-protoss-researchgravitysling",
+}
+for _name, _file in {
+    "TerranInfantryWeapons": "terran-infantryweaponslevel",
+    "TerranInfantryArmors": "terran-infantryarmorlevel",
+    "TerranVehicleWeapons": "terran-vehicleweaponslevel",
+    "TerranVehicleArmors": "terran-vehicleplatinglevel",
+    "TerranVehicleAndShipArmors": "terran-vehicleplatinglevel",
+    "TerranShipWeapons": "terran-shipweaponslevel",
+    "TerranShipArmors": "terran-shipplatinglevel",
+    "ZergMeleeWeapons": "zerg-meleeattacks-level",
+    "ZergMissileWeapons": "zerg-missileattacks-level",
+    "ZergGroundArmors": "zerg-groundcarapace-level",
+    "ZergFlyerWeapons": "zerg-airattacks-level",
+    "ZergFlyerArmors": "zerg-flyercarapace-level",
+    "ProtossGroundWeapons": "protoss-groundweaponslevel",
+    "ProtossGroundArmors": "protoss-groundarmorlevel",
+    "ProtossShields": "protoss-shieldslevel",
+    "ProtossAirWeapons": "protoss-airweaponslevel",
+    "ProtossAirArmors": "protoss-airarmorlevel",
+}.items():
+    for _level in "123":
+        UPGRADES[_name + "Level" + _level] = "btn-upgrade-" + _file + _level
 
 # Порядок на странице постоянный: значки не должны прыгать, когда меняется количество.
 ORDER = {name: i for i, name in enumerate(
@@ -71,29 +145,29 @@ def find_game():
 def extract(game=None, folder=FOLDER):
     storage = Storage(game or find_game())
     folder.mkdir(parents=True, exist_ok=True)
+    files = {name: FILE_NAMES.get(name, "btn-%s-%s-%s" % (kind, race, name.lower()))
+             for kind, races in (("unit", UNITS), ("building", BUILDINGS))
+             for race, names in races.items() for name in names.split()}
     done, missing = 0, []
-    for kind, races in (("unit", UNITS), ("building", BUILDINGS)):
-        for race, names in races.items():
-            for name in names.split():
-                file = FILE_NAMES.get(name, "btn-%s-%s-%s" % (kind, race, name.lower()))
-                try:
-                    data = storage.read("assets/textures/%s.dds" % file)
-                    Image.open(io.BytesIO(data)).convert("RGBA").save(folder / (name + ".png"))
-                    done += 1
-                except (CascError, OSError) as e:
-                    missing.append("%s (%s)" % (name, e))
+    for name, file in {**files, **UPGRADES}.items():
+        try:
+            data = storage.read("assets/textures/%s.dds" % file)
+            Image.open(io.BytesIO(data)).convert("RGBA").save(folder / (name + ".png"))
+            done += 1
+        except (CascError, OSError) as e:
+            missing.append("%s (%s)" % (name, e))
     return done, missing
 
 
 def ensure():
     """При первом запуске страницы; без игры на компьютере страница покажет названия."""
-    if available():
+    if not (ORDER.keys() | UPGRADES.keys()) - available():   # в папке от прежней версии есть не всё
         return
-    print("Первый запуск: беру иконки из установленной игры…", flush=True)
+    print("Беру иконки из установленной игры…", flush=True)
     try:
         extract()
     except (CascError, OSError) as e:
-        print("Иконок не будет, вместо них названия: %s" % e)
+        print("Без недостающих иконок, вместо них названия: %s" % e)
 
 
 def run(game):

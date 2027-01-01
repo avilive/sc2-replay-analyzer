@@ -1,6 +1,9 @@
 """Локальная страница: сервер на стандартной библиотеке, доступен только с этого компьютера."""
+import hashlib
 import json
+import re
 import sys
+import tempfile
 import webbrowser
 from collections import Counter
 from functools import lru_cache
@@ -11,14 +14,15 @@ from urllib.parse import parse_qs, urlsplit
 import sc2reader
 
 from .compare import compare, milestones
-from . import icons
-from .gamedata import LOOPS_PER_SECOND
+from . import icons, reference
+from .gamedata import LOOPS_PER_SECOND, patch
 from .parser import parse
-from .state import snapshot
+from .state import canonical, snapshot
 from .text import STATUS, clock, pretty
 
 PAGE = Path(__file__).parent / "static" / "index.html"
 MINUTE = 60 * LOOPS_PER_SECOND
+MAX_UPLOAD = 20 * 1024 * 1024      # реплеи весят до пары мегабайт
 
 
 class ApiError(Exception):
@@ -42,8 +46,8 @@ def _summary(path, mtime):
 
 
 class Library:
-    def __init__(self, folder):
-        self.folder = Path(folder)
+    def __init__(self, folder, catalog, uploads):
+        self.folder, self.catalog, self.uploads = Path(folder), catalog, Path(uploads)
 
     def _files(self):
         return {f.name: f for f in self.folder.glob("*.SC2Replay")}
@@ -58,11 +62,18 @@ class Library:
         result.sort(key=lambda r: r.get("date", ""), reverse=True)
         return {"folder": str(self.folder.resolve()), "replays": result}
 
+    def _find(self, name):
+        """Свой реплей - просто имя файла, эталон - reference/имя, загруженный - upload/имя."""
+        place, _, short = name.rpartition("/")
+        files = {"": self._files, "reference": self.catalog.files,
+                 "upload": lambda: {f.name: f for f in self.uploads.iterdir()}}.get(place, dict)()
+        if short not in files:
+            raise ApiError("Реплей не найден: %s" % name)
+        return files[short]
+
     def _load(self, name):
         # имя ищем в списке папки, а не собираем путь: наружу из неё не выйти
-        f = self._files().get(name)
-        if not f:
-            raise ApiError("Реплей не найден: %s" % name)
+        f = self._find(name)
         try:
             return _parsed(str(f), f.stat().st_mtime)
         except Exception as e:
@@ -101,6 +112,7 @@ class Library:
         until = min(ra.frames, rb.frames)
         return {
             "until": int(until / LOOPS_PER_SECOND),
+            "versions": [patch(ra.version), patch(rb.version)],
             "crossRace": x.race != y.race,
             "rows": [{
                 "name": pretty(r.name), "number": r.number,
@@ -112,10 +124,69 @@ class Library:
                         for f, (m, n) in milestones(x, y, until, MINUTE)],
         }
 
+    # --- Эталоны ---
+    def references(self):
+        files = self.catalog.files()
+        return {"builds": [{
+            "id": b["id"], "name": b["name"], "matchup": b["matchup"], "note": b["note"], "until": b["until"],
+            "examples": [{**{k: e[k] for k in ("id", "pid", "player", "opponent", "map", "date", "event")},
+                          "file": "reference/" + e["file"], "version": patch(e["version"]),
+                          "missing": e["file"] not in files} for e in b["examples"]],
+        } for b in self.catalog.builds()]}
+
+    def upload(self, body):
+        """Реплей с диска ждёт во временной папке, пока его не добавят в эталоны."""
+        f = self.uploads / (hashlib.sha256(body).hexdigest()[:16] + ".SC2Replay")
+        f.write_bytes(body)
+        try:
+            return self.replay("upload/" + f.name)
+        except ApiError:
+            f.unlink(missing_ok=True)
+            raise ApiError("Этот файл не удалось прочитать как реплей StarCraft II.")
+
+    def add_reference(self, data):
+        file, name = _text(data, "file"), _text(data, "name")
+        if not name:
+            raise ApiError("Укажите название билда.")
+        replay, player = self._player(file, _text(data, "pid"))
+        if len(replay.players) != 2:
+            raise ApiError("Эталоном может быть только партия один на один.")
+        opponent = next(p for p in replay.players if p is not player)
+        source = self._find(file)
+        try:
+            self.catalog.add(
+                source, name=name, matchup="%sv%s" % (player.race[0], opponent.race[0]),
+                pid=player.pid, player=player.name, opponent=opponent.name, map=replay.map_name,
+                date=_summary(str(source), source.stat().st_mtime)["date"], version=replay.version,
+                event=_text(data, "event"), note=_text(data, "note"), until=_until(_text(data, "until")))
+        except reference.Duplicate:
+            raise ApiError("Этот игрок из этой партии уже есть в билде «%s»." % name)
+        return self.references()
+
+    def delete_reference(self, data):
+        if not self.catalog.delete(_text(data, "id")):
+            raise ApiError("Такого эталона уже нет.")
+        return self.references()
+
+
+def _text(data, key):
+    value = data.get(key)
+    return "" if value is None else str(value).strip()
+
+
+def _until(text):
+    if not text:
+        return None
+    m = re.fullmatch(r"(\d{1,2}):([0-5]\d)", text)
+    if not m or text in ("0:00", "00:00"):
+        raise ApiError("Время задаётся как мин:сек, например 6:00.")
+    return int(m.group(1)) * 60 + int(m.group(2))
+
 
 def _item(i):
     return {"start": i.start / LOOPS_PER_SECOND, "clock": clock(i.start), "supply": int(i.supply),
-            "approx": i.approx, "note": STATUS.get(i.status, "")}
+            "approx": i.approx, "note": STATUS.get(i.status, ""),
+            "icon": i.name if i.kind == "upgrade" else icons.icon_name(canonical(i.name))}
 
 
 def _tiles(counter):
@@ -138,9 +209,9 @@ def _state(p, frame):
         "larvae": s.larvae if p.race == "Zerg" else None,
         "buildings": _tiles(sum(s.buildings.values(), Counter())),
         "buildingsWip": [[pretty(n), clock(d) if d else None, icons.icon_name(n)] for n, d in s.buildings_wip],
-        "upgrades": [[pretty(n), clock(d)] for n, d in s.upgrades],
+        "upgrades": [[pretty(n), clock(d), n] for n, d in s.upgrades],
         "upgradesWip": [[pretty(n), int(100 * (frame - a) / (d - a)) if d else None,
-                         clock(d) if d else None] for n, a, d in s.upgrades_wip],
+                         clock(d) if d else None, n] for n, a, d in s.upgrades_wip],
     }
 
 
@@ -148,19 +219,26 @@ class _Server(ThreadingHTTPServer):
     # в Windows иначе две копии программы молча займут один порт
     allow_reuse_address = sys.platform != "win32"
 
+    def server_close(self):
+        super().server_close()
+        self.uploads.cleanup()
 
-def make_server(folder, port, icon_folder=icons.FOLDER):
+
+def make_server(folder, port, icon_folder=icons.FOLDER, reference_folder=reference.FOLDER):
     icon_files = icons.available(icon_folder)
-    library = Library(folder)
+    uploads = tempfile.TemporaryDirectory(prefix="sc2build-", ignore_cleanup_errors=True)
+    library = Library(folder, reference.Catalog(reference_folder), uploads.name)
     routes = {"/api/replays": (lambda: {**library.replays(), "icons": sorted(icon_files)}, ()),
               "/api/replay": (library.replay, ("file",)),
               "/api/state": (library.state, ("file", "t")),
-              "/api/compare": (library.compare, ("a", "pa", "b", "pb"))}
+              "/api/compare": (library.compare, ("a", "pa", "b", "pb")),
+              "/api/references": (library.references, ())}
+    changes = {"/api/references/add": library.add_reference,
+               "/api/references/delete": library.delete_reference}
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            host = self.headers.get("Host", "").rsplit(":", 1)[0]
-            if host not in ("127.0.0.1", "localhost"):   # чужой сайт не прочтёт данные через DNS
+            if not self.local():
                 return self.reply(403, "text/plain", b"forbidden")
             url = urlsplit(self.path)
             if url.path == "/":
@@ -181,6 +259,37 @@ def make_server(folder, port, icon_folder=icons.FOLDER):
             except ApiError as e:
                 self.json(400, {"error": str(e)})
 
+        def do_POST(self):
+            size = self.headers.get("Content-Length", "")
+            if not size.isdecimal() or int(size) > MAX_UPLOAD:
+                return self.json(400, {"error": "Файл слишком большой для реплея."})
+            body = self.rfile.read(int(size))
+            # форма на чужом сайте не может прислать такой тип без разрешения, а мы его не даём
+            kind = self.headers.get("Content-Type", "").split(";")[0]
+            origin = self.headers.get("Origin")
+            if (not self.local() or origin and origin != "http://" + self.headers["Host"]
+                    or kind not in ("application/json", "application/octet-stream")):
+                return self.reply(403, "text/plain", b"forbidden")
+            path = urlsplit(self.path).path
+            try:
+                if path == "/api/references/upload":
+                    return self.json(200, library.upload(body))
+                if path not in changes:
+                    return self.json(404, {"error": "Нет такой страницы"})
+                try:
+                    data = json.loads(body)
+                except ValueError:
+                    data = None
+                if not isinstance(data, dict):
+                    raise ApiError("Неверный запрос.")
+                self.json(200, changes[path](data))
+            except ApiError as e:
+                self.json(400, {"error": str(e)})
+
+        def local(self):
+            """Чужой сайт не доберётся до данных через подмену DNS."""
+            return self.headers.get("Host", "").rsplit(":", 1)[0] in ("127.0.0.1", "localhost")
+
         def json(self, code, data):
             self.reply(code, "application/json", json.dumps(data, ensure_ascii=False).encode("utf-8"))
 
@@ -195,7 +304,13 @@ def make_server(folder, port, icon_folder=icons.FOLDER):
         def log_message(self, *args):
             pass
 
-    return _Server(("127.0.0.1", port), Handler)
+    try:
+        server = _Server(("127.0.0.1", port), Handler)
+    except OSError:
+        uploads.cleanup()
+        raise
+    server.uploads = uploads
+    return server
 
 
 def serve(folder, port, open_browser):

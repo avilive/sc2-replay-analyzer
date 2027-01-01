@@ -54,7 +54,6 @@ h3 { font-size: 16px; margin: 0 0 8px; }
 .key b { display: block; font-size: 22px; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; }
 dl { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 5px 10px; margin: 0; }
 dt { color: var(--muted); } dd { margin: 0; }
-dd i { font-style: normal; color: var(--muted); display: block; }
 .state { min-height: 330px; }
 .tiles { display: flex; flex-wrap: wrap; gap: 5px; }
 /* Плитка тёмная в обеих темах: значки игры нарисованы для тёмного фона. */
@@ -65,6 +64,9 @@ dd i { font-style: normal; color: var(--muted); display: block; }
 .tile.wip { border-style: dashed; border-color: #8a97a3; }
 .tile.wip img { opacity: .5; }
 .tile.wip b { font-size: 14px; }
+.act { display: flex; align-items: center; gap: 8px; }
+.act .icon { flex: none; width: 32px; height: 32px; }
+.act img.icon { border-radius: 4px; background: #1a2320; }
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -81,6 +83,20 @@ tr.future td { opacity: .5; }
 .pick select { width: 100%; margin-top: 4px; padding: 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
 .controls input[type=range] { width: 200px; accent-color: var(--accent); }
 .error { color: var(--later); }
+.build { margin-bottom: 14px; }
+.build h3 { margin: 0; }
+.build p { margin: 4px 0 8px; white-space: pre-line; overflow-wrap: anywhere; }
+.build td:last-child { text-align: right; white-space: nowrap; }
+.build td .step { margin-left: 6px; }
+.primary { border-color: var(--accent); background: var(--accent); color: var(--panel); }
+.file { display: inline-block; position: relative; }
+.file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+dialog { width: min(480px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); padding: 18px 20px; }
+dialog::backdrop { background: rgb(0 0 0 / .55); }
+dialog label { display: block; margin-top: 10px; font-weight: 600; }
+dialog input, dialog select, dialog textarea { display: block; width: 100%; margin-top: 3px; padding: 7px; font: inherit; font-weight: 400; color: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 [hidden] { display: none !important; }
 @media (max-width: 820px) {
   .app { grid-template-columns: minmax(0, 1fr); }
@@ -103,6 +119,7 @@ tr.future td { opacity: .5; }
     <nav role="tablist">
       <button role="tab" id="tab-game" aria-controls="game" aria-selected="true">Партия</button>
       <button role="tab" id="tab-cmp" aria-controls="cmp" aria-selected="false">Сравнение</button>
+      <button role="tab" id="tab-ref" aria-controls="ref" aria-selected="false">Эталоны</button>
     </nav>
     <p id="error" class="error" role="alert" hidden></p>
 
@@ -133,15 +150,42 @@ tr.future td { opacity: .5; }
       <div class="panel scroll"><h3>По минутам</h3><table id="minutes"></table></div>
       <div class="panel scroll"><h3>По действиям</h3><table id="rows"></table></div>
     </section>
+
+    <section id="ref" role="tabpanel" aria-labelledby="tab-ref" hidden>
+      <div class="controls">
+        <label class="step file">Добавить реплей с диска…<input type="file" id="ref-file" accept=".SC2Replay"></label>
+        <label>Матчап <select id="ref-matchup"></select></label>
+      </div>
+      <div id="ref-list"></div>
+    </section>
   </main>
 </div>
+
+<dialog id="ref-dialog" aria-labelledby="ref-title">
+  <form id="ref-form">
+    <h3 id="ref-title">Добавить в эталоны</h3>
+    <p id="ref-game" class="sub"></p>
+    <label>Чей билд<select id="ref-pid"></select></label>
+    <label>Название билда<input id="ref-name" list="ref-names" maxlength="80" required autocomplete="off"></label>
+    <datalist id="ref-names"></datalist>
+    <label>Важен до (мин:сек, можно не указывать)<input id="ref-until" placeholder="6:00" maxlength="5" autocomplete="off"></label>
+    <label>Турнир или источник<input id="ref-event" maxlength="120" autocomplete="off"></label>
+    <label>Описание билда<textarea id="ref-note" rows="3" maxlength="2000"></textarea></label>
+    <p id="ref-error" class="error" role="alert" hidden></p>
+    <div class="buttons">
+      <button type="button" class="step" id="ref-cancel">Отмена</button>
+      <button class="step primary">Добавить</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 const $ = id => document.getElementById(id);
 const fmt = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 const RACE = {Terran: "терран", Zerg: "зерг", Protoss: "протосс"};
 const RESULT = {Win: "победа", Loss: "поражение"};
-let icons = new Set(), library = [], current = null, stateRequest = 0, cmpRequest = 0, gameRequest = 0, comparison = null;
+let icons = new Set(), library = [], current = null, stateRequest = 0, cmpRequest = 0, gameRequest = 0, comparison = null,
+  references = [], me = null, adding = null;
 
 // Весь текст из реплеев (ники, карты) вставляется только как текст, не как разметка.
 function el(tag, props, ...children) {
@@ -152,8 +196,12 @@ function el(tag, props, ...children) {
 }
 
 async function api(path, params) {
+  return request("/api/" + path + "?" + new URLSearchParams(params || {}));
+}
+const send = (path, body, type) => request("/api/" + path, {method: "POST", body, headers: {"Content-Type": type}});
+async function request(url, options) {
   let response;
-  try { response = await fetch("/api/" + path + "?" + new URLSearchParams(params || {})); }
+  try { response = await fetch(url, options); }
   catch { throw new Error("Нет связи с программой. Проверьте, что она запущена."); }
   const data = await response.json();
   if (!response.ok) throw new Error(data.error);
@@ -169,6 +217,11 @@ function tile([name, mark, icon], wip) {
     mark ? el("b", {}, mark) : null);
   box.setAttribute("aria-label", hint);
   return box;
+}
+// Название стоит рядом, поэтому значок без подписи; если значка нет, место пустое, чтобы строки не съезжали.
+function actionIcon(icon) {
+  if (!icons.size) return null;
+  return icons.has(icon) ? el("img", {className: "icon", src: `/icons/${icon}.png`, alt: ""}) : el("span", {className: "icon"});
 }
 const day = iso => new Date(iso).toLocaleString("ru", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"});
 
@@ -197,7 +250,8 @@ async function openGame(file) {
   $("players").replaceChildren(...data.players.map(p => el("div", {},
     el("div", {className: "who"}, el("b", {}, p.name),
       el("span", {className: p.race}, RACE[p.race] || p.race),
-      el("span", {className: "note"}, RESULT[p.result] || "результат неизвестен")),
+      el("span", {className: "note"}, RESULT[p.result] || "результат неизвестен"),
+      data.players.length === 2 ? el("button", {className: "step", onclick: () => askReference(data, p.pid)}, "В эталоны") : null),
     el("div", {className: "panel state", id: "state-" + p.pid}),
     el("div", {className: "panel scroll"}, el("h3", {}, "Билд-ордер"), el("table", {id: "build-" + p.pid})))));
   drawBuilds();
@@ -212,8 +266,9 @@ function drawBuilds() {
         el("td", {className: "n"}, el("button", {className: "go", title: "Перейти к этому моменту", onclick: () => setTime(at)},
           (i.approx ? "~" : "") + i.clock)),
         el("td", {className: "n"}, `${i.supply}/${i.cap}`),
-        el("td", {}, i.name + (i.count > 1 ? ` ×${i.count}` : ""), " ",
-          el("span", {className: "note"}, i.approx ? "время завершения" : i.note)));
+        el("td", {}, el("div", {className: "act"}, actionIcon(i.icon),
+          el("span", {}, i.name + (i.count > 1 ? ` ×${i.count}` : ""), " ",
+            el("span", {className: "note"}, i.approx ? "время завершения" : i.note)))));
       row.at = i.start;
       return row;
     });
@@ -248,7 +303,6 @@ async function loadState() {
 
 function drawState(box, s) {
   const lines = [];
-  const add = (title, text, wip) => lines.push(el("dt", {}, title), el("dd", {}, text, wip ? el("i", {}, wip) : null));
   const strip = (title, tiles) => {
     if (tiles.length) lines.push(el("dt", {}, title), el("dd", {className: "tiles"}, ...tiles));
   };
@@ -256,8 +310,10 @@ function drawState(box, s) {
   strip("Готовятся", s.unitsWip.map(u => tile(u, "готовится")));
   strip("Здания", s.buildings.map(b => tile(b)));
   strip("Строятся", s.buildingsWip.map(b => tile(b, b[1] ? "строится, готово в" : "не достроено")));
-  add("Улучшения", s.upgrades.map(([n, d]) => `${n} (${d})`).join(", ") || "нет",
-    s.upgradesWip.length ? "в работе: " + s.upgradesWip.map(([n, pct, d]) => d ? `${n} ${pct}%, до ${d}` : `${n}, не завершено`).join("; ") : "");
+  if (s.upgrades.length) strip("Улучшения", s.upgrades.map(u => tile(u)));
+  else lines.push(el("dt", {}, "Улучшения"), el("dd", {}, "нет"));
+  strip("Исследуются", s.upgradesWip.map(([n, pct, d, icon]) =>
+    tile([n, d ? pct + "%" : null, icon], d ? `исследуется, готово в ${d},` : "не завершено")));
   const extra = [s.workersWip && `строится ${s.workersWip}`, s.mules && `MULE ${s.mules}`].filter(Boolean).join(", ");
   box.replaceChildren(
     el("div", {className: "key"},
@@ -273,18 +329,24 @@ function fillPicks() {
   const games = library.filter(r => !r.error);
   const counts = {};
   for (const r of games) for (const p of r.players) if (p.human) counts[p.name] = (counts[p.name] || 0) + 1;
-  const me = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+  me = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+  const kept = {a: $("pick-a").value, b: $("pick-b").value};
+  const examples = references.map(b => el("optgroup", {label: `Эталон ${b.matchup}: ${b.name}`},
+    ...b.examples.filter(e => !e.missing).map(e => el("option", {value: JSON.stringify([e.file, e.pid])},
+      `${b.matchup} ${b.name}: ${exampleLine(e)}`)))).filter(g => g.children.length);
   for (const id of ["pick-a", "pick-b"]) {
-    $(id).replaceChildren(...games.map(r => el("optgroup", {label: `${r.map}, ${day(r.date)}, ${r.length}`},
+    $(id).replaceChildren(...(id === "pick-b" ? examples : []), ...games.map(r => el("optgroup", {label: `${r.map}, ${day(r.date)}, ${r.length}`},
       ...r.players.map(p => el("option", {value: JSON.stringify([r.file, p.pid])},
         `${p.name} (${RACE[p.race] || p.race}), ${r.map}, ${day(r.date)}, ${RESULT[p.result] || "?"}`)))));
   }
   // по умолчанию: две последние партии самого частого игрока
   const own = games.flatMap(r => r.players.filter(p => p.name === me).map(p => JSON.stringify([r.file, p.pid])));
-  if (own.length > 1) { $("pick-a").value = own[1]; $("pick-b").value = own[0]; }
+  $("pick-a").value = kept.a || own[1] || own[0] || $("pick-a").options[0]?.value;
+  $("pick-b").value = kept.b || own[0] || $("pick-b").options[0]?.value;
+  for (const id of ["pick-a", "pick-b"]) if (!$(id).value && $(id).options.length) $(id).selectedIndex = 0;
 }
 
-async function loadCompare() {
+async function loadCompare(pickChanged) {
   if (!$("pick-a").value) return;
   const mine = ++cmpRequest;
   const [a, pa] = JSON.parse($("pick-a").value), [b, pb] = JSON.parse($("pick-b").value);
@@ -294,7 +356,10 @@ async function loadCompare() {
   const first = !comparison;
   comparison = data;
   $("until").max = Math.max(30, Math.ceil(data.until / 10) * 10);
-  if (first) $("until").value = 300;
+  // у эталона своя граница: дальше неё билд уже не показателен
+  const until = references.find(r => r.examples.some(e => e.file === b && e.pid === pb))?.until;
+  if (pickChanged && until) $("until").value = Math.ceil(until / 10) * 10;
+  else if (first) $("until").value = 300;
   drawCompare();
 }
 
@@ -305,7 +370,8 @@ function drawCompare() {
   const until = +$("until").value;
   $("until-clock").textContent = fmt(Math.min(until, comparison.until));
   $("cmp-note").textContent = "Разница = B минус A: минус значит, что B сделал раньше или при меньшем лимите."
-    + (comparison.crossRace ? " Расы разные, поэтому попарно сопоставлены только базы, газ, снабжение и рабочие." : "");
+    + (comparison.crossRace ? " Расы разные, поэтому попарно сопоставлены только базы, газ, снабжение и рабочие." : "")
+    + (comparison.versions[0] !== comparison.versions[1] ? ` Партии сыграны на разных патчах (A: ${comparison.versions[0]}, B: ${comparison.versions[1]}), баланс мог отличаться.` : "");
 
   const titles = ["Лимит", "Рабочие", "Лимит армии", "Базы"];
   $("minutes").replaceChildren(
@@ -330,37 +396,137 @@ function drawCompare() {
     el("tbody", {}, ...rows.map(r => {
       const notes = [r.a?.note && "A: " + r.a.note, r.b?.note && "B: " + r.b.note].filter(Boolean).join("; ");
       const known = r.seconds !== null;
+      // у разных рас в одной строке разные объекты (Pylon и Overlord): слева значок A, справа B
+      const pictures = comparison.crossRace ? [r.a?.icon, r.b?.icon] : [(r.a || r.b).icon];
       return el("tr", {},
-        el("td", {}, r.name + (r.number && numbered.has(r.name) ? ` #${r.number}` : ""), " ", el("span", {className: "note"}, notes)),
+        el("td", {}, el("div", {className: "act"}, ...pictures.map(actionIcon),
+          el("span", {}, r.name + (r.number && numbered.has(r.name) ? ` #${r.number}` : ""), " ", el("span", {className: "note"}, notes)))),
         ...cells(r.a), ...cells(r.b),
         el("td", {className: "n b-start " + (r.seconds < 0 ? "earlier" : r.seconds > 0 ? "later" : "")}, known ? signedClock(r.seconds) : ""),
         el("td", {className: "n"}, known ? signed(r.supply) : ""));
     })));
 }
 
+/* --- Эталоны --- */
+const date = iso => new Date(iso).toLocaleDateString("ru");
+const exampleLine = e => [`${e.player} – ${e.opponent}`, e.map, e.event, date(e.date), e.version].filter(Boolean).join(", ");
+
+function setReferences(data) {
+  references = data.builds;
+  fillPicks();
+  const kept = $("ref-matchup").value, all = [...new Set(references.map(b => b.matchup))];
+  $("ref-matchup").replaceChildren(el("option", {value: ""}, "все"), ...all.map(m => el("option", {value: m}, m)));
+  $("ref-matchup").value = all.includes(kept) ? kept : "";
+  drawReferences();
+}
+
+function drawReferences() {
+  const shown = references.filter(b => !$("ref-matchup").value || b.matchup === $("ref-matchup").value);
+  $("ref-list").replaceChildren(...shown.map(b => el("div", {className: "panel build scroll"},
+    el("h3", {}, `${b.matchup}: ${b.name}`),
+    el("p", {className: "note"}, [b.until && `Важен до ${fmt(b.until)}.`, b.note].filter(Boolean).join("\n")),
+    el("table", {}, el("tbody", {}, ...b.examples.map(e => el("tr", {},
+      el("td", {}, exampleLine(e), e.missing ? el("span", {className: "error"}, " (файл реплея пропал)") : null),
+      el("td", {},
+        e.missing ? null : el("button", {className: "step", onclick: () => compareWith(b, e)}, "Сравнить"),
+        e.missing ? null : el("button", {className: "step", onclick: () => { openTab("game"); openGame(e.file).catch(showError); }}, "Открыть"),
+        deleteButton(e)))))))));
+  if (!references.length) $("ref-list").replaceChildren(el("p", {className: "sub"},
+    "Эталонов пока нет. Добавьте реплей с диска или откройте партию и нажмите «В эталоны» рядом с игроком."));
+}
+
+// Удаление со второго нажатия: первое только спрашивает.
+function deleteButton(e) {
+  const button = el("button", {className: "step"}, "Удалить");
+  let armed = false;
+  button.onblur = () => { armed = false; button.textContent = "Удалить"; };
+  button.onclick = async () => {
+    if (!armed) { armed = true; button.textContent = "Точно удалить?"; return; }
+    try { setReferences(await send("references/delete", JSON.stringify({id: e.id}), "application/json")); showError(null); }
+    catch (error) { showError(error); }
+  };
+  return button;
+}
+
+// Слева своя последняя партия того же матчапа, если она есть; иначе остаётся выбранная раньше.
+function compareWith(b, e) {
+  const letter = p => p.race[0];
+  const own = library.find(r => !r.error && r.players.length === 2 && r.players.some((p, i) =>
+    p.name === me && `${letter(p)}v${letter(r.players[1 - i])}` === b.matchup));
+  if (own) $("pick-a").value = JSON.stringify([own.file, own.players.find(p => p.name === me).pid]);
+  $("pick-b").value = JSON.stringify([e.file, e.pid]);
+  openTab("cmp", true);
+}
+
+function askReference(game, pid) {
+  adding = game;
+  $("ref-form").reset();
+  $("ref-error").hidden = true;
+  $("ref-game").textContent = `${game.map}, ${game.length}, версия ${game.version}`;
+  $("ref-pid").replaceChildren(...game.players.map(p => el("option", {value: p.pid},
+    `${p.name} (${RACE[p.race] || p.race}), ${RESULT[p.result] || "результат неизвестен"}`)));
+  $("ref-pid").value = pid ?? (game.players.find(p => p.result === "Win") || game.players[0]).pid;
+  suggestNames();
+  $("ref-dialog").showModal();
+  $("ref-name").focus();
+}
+function suggestNames() {
+  const p = adding.players.find(p => String(p.pid) === $("ref-pid").value), other = adding.players.find(x => x !== p);
+  const matchup = `${p.race[0]}v${other?.race[0]}`;
+  $("ref-title").textContent = `Добавить в эталоны ${matchup}`;
+  $("ref-names").replaceChildren(...references.filter(b => b.matchup === matchup).map(b => el("option", {value: b.name})));
+}
+$("ref-pid").onchange = suggestNames;
+$("ref-cancel").onclick = () => $("ref-dialog").close();
+$("ref-form").onsubmit = async event => {
+  event.preventDefault();
+  const value = id => $("ref-" + id).value;
+  try {
+    setReferences(await send("references/add", JSON.stringify({file: adding.file, pid: value("pid"), name: value("name"),
+      until: value("until"), event: value("event"), note: value("note")}), "application/json"));
+    $("ref-dialog").close();
+    $("ref-matchup").value = "";
+    openTab("ref");
+  } catch (e) { $("ref-error").textContent = e.message; $("ref-error").hidden = false; }
+};
+$("ref-file").onchange = async () => {
+  const file = $("ref-file").files[0];
+  if (!file) return;
+  try {
+    const game = await send("references/upload", file, "application/octet-stream");
+    showError(null);
+    if (game.players.length !== 2) throw new Error("Эталоном может быть только партия один на один.");
+    askReference(game);
+  } catch (e) { showError(e); }
+  finally { $("ref-file").value = ""; }     // чтобы тот же файл можно было выбрать снова
+};
+$("ref-matchup").onchange = drawReferences;
+
 /* --- Управление --- */
-function openTab(name) {
-  for (const id of ["game", "cmp"]) {
+function openTab(name, pickChanged) {
+  for (const id of ["game", "cmp", "ref"]) {
     $(id).hidden = id !== name;
     $("tab-" + id).setAttribute("aria-selected", id === name);
   }
-  if (name === "cmp") loadCompare().catch(showError);
+  if (name === "cmp") loadCompare(pickChanged).catch(showError);
+  if (name === "ref") drawReferences();
 }
 $("tab-game").onclick = () => openTab("game");
 $("tab-cmp").onclick = () => openTab("cmp");
+$("tab-ref").onclick = () => openTab("ref");
 $("slider").oninput = () => setTime(+$("slider").value);
 for (const b of document.querySelectorAll("[data-step]")) b.onclick = () => setTime(+$("slider").value + +b.dataset.step);
 $("workers").onchange = () => current && drawBuilds();
-$("pick-a").onchange = $("pick-b").onchange = () => loadCompare().catch(showError);
+$("pick-a").onchange = $("pick-b").onchange = () => loadCompare(true).catch(showError);
 $("until").oninput = $("all-units").onchange = $("cmp-workers").onchange = () => comparison && drawCompare();
 
 (async () => {
-  const data = await api("replays");
+  const [data, saved] = await Promise.all([api("replays"), api("references")]);
   library = data.replays;
   icons = new Set(data.icons);
   $("folder").textContent = data.folder;
   drawList();
-  fillPicks();
+  setReferences(saved);
   const first = library.find(r => !r.error);
   if (first) await openGame(first.file);
   else { $("title").textContent = "Реплеев нет"; $("meta").textContent = "Положите файлы .SC2Replay в папку и обновите страницу."; }

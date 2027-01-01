@@ -58,6 +58,8 @@ def snapshot(build, frame):
             if ready:
                 s.buildings.setdefault(gd.building_group(name), Counter())[name] += 1
                 s.supply_cap += gd.SUPPLY_PROVIDED.get(name, 0)
+                if name in gd.BASES:
+                    s.supply_cap += build.base_supply_change
                 if life.extra_supplies is not None and life.extra_supplies <= frame:
                     s.supply_cap += gd.EXTRA_SUPPLIES
             else:

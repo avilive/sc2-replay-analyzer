@@ -76,6 +76,7 @@ class PlayerBuild:
     lives: list = field(default_factory=list)
     minerals: dict = field(default_factory=dict)        # цена юнитов, для самопроверки
     unknown_supply: set = field(default_factory=set)    # юниты без лимита в справочнике
+    base_supply_change: int = 0                         # поправка патча к лимиту от базы
 
     def supply_at(self, frame):
         return sum(d for f, d in self.supply_changes if f <= frame)
@@ -359,7 +360,8 @@ def parse(path):
     commands, chrono, supplies = _command_index(replay)
     builds = {
         p.pid: PlayerBuild(p.pid, p.name, p.play_race, p.result, p.is_human,
-                           commands=commands[p.pid], minerals=data.minerals)
+                           commands=commands[p.pid], minerals=data.minerals,
+                           base_supply_change=gd.BASE_SUPPLY_CHANGE.get(gd.patch(replay.release_string), 0))
         for p in replay.players
     }
     _tracker_pass(replay, builds, data, chrono, supplies)
