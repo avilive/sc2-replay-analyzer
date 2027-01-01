@@ -9,4 +9,7 @@ icons/
 # реплеи: личные файлы, в репозиторий не входят
 replays/
 reference/
+
+# выбранная папка с реплеями
+settings.json
 *.SC2Replay

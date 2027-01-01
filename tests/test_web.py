@@ -36,7 +36,7 @@ class Web(unittest.TestCase):
         self.addCleanup(patch.stop)
 
         self.reference = Path(tmp.name) / "reference"
-        self.server = web.make_server(self.folder, 0, self.icons, self.reference)
+        self.server = web.make_server(self.folder, 0, self.icons, self.reference, Path(tmp.name) / "settings.json")
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)

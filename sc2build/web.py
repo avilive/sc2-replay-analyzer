@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 import sc2reader
 
 from .compare import compare, milestones
-from . import icons, reference
+from . import folders, icons, reference
 from .gamedata import LOOPS_PER_SECOND, patch
 from .parser import parse
 from .state import canonical, snapshot
@@ -124,6 +124,21 @@ class Library:
                         for f, (m, n) in milestones(x, y, until, MINUTE)],
         }
 
+    def choose_folder(self, settings):
+        """Окно выбора папки открывается на этом же компьютере, поэтому путь со страницы не принимаем."""
+        try:
+            folder = folders.choose(self.folder.resolve())
+        except folders.DialogError as e:
+            raise ApiError(str(e))
+        if folder is None:
+            return {"changed": False}
+        self.folder = folder
+        try:
+            folders.remember(folder, settings)
+        except OSError:
+            pass        # папка открыта, просто не запомнится до следующего запуска
+        return {"changed": True}
+
     # --- Эталоны ---
     def references(self):
         files = self.catalog.files()
@@ -224,7 +239,8 @@ class _Server(ThreadingHTTPServer):
         self.uploads.cleanup()
 
 
-def make_server(folder, port, icon_folder=icons.FOLDER, reference_folder=reference.FOLDER):
+def make_server(folder, port, icon_folder=icons.FOLDER, reference_folder=reference.FOLDER,
+                settings=folders.SETTINGS):
     icon_files = icons.available(icon_folder)
     uploads = tempfile.TemporaryDirectory(prefix="sc2build-", ignore_cleanup_errors=True)
     library = Library(folder, reference.Catalog(reference_folder), uploads.name)
@@ -234,7 +250,8 @@ def make_server(folder, port, icon_folder=icons.FOLDER, reference_folder=referen
               "/api/compare": (library.compare, ("a", "pa", "b", "pb")),
               "/api/references": (library.references, ())}
     changes = {"/api/references/add": library.add_reference,
-               "/api/references/delete": library.delete_reference}
+               "/api/references/delete": library.delete_reference,
+               "/api/folder/choose": lambda data: library.choose_folder(settings)}
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -314,7 +331,9 @@ def make_server(folder, port, icon_folder=icons.FOLDER, reference_folder=referen
 
 
 def serve(folder, port, open_browser):
-    if not Path(folder).is_dir():
+    if folder is None:
+        folder = folders.remembered()       # может не существовать: папку выберут на странице
+    elif not Path(folder).is_dir():
         sys.exit("Папка не найдена: %s" % folder)
     icons.ensure()
     try:

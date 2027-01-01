@@ -25,7 +25,8 @@ button, select, input { font: inherit; color: inherit; }
 .app { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 100vh; }
 aside { border-right: 1px solid var(--line); background: var(--panel); padding: 16px 12px; }
 aside h1 { font-size: 17px; margin: 0 4px 2px; }
-#folder { color: var(--muted); font-size: 12px; margin: 0 4px 12px; overflow-wrap: anywhere; }
+#choose { margin: 0 4px 12px; }
+#folder { color: var(--muted); font-size: 12px; margin: 0 4px 8px; overflow-wrap: anywhere; }
 #list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 #list button { width: 100%; text-align: left; border: 1px solid transparent; background: none; border-radius: 6px; padding: 8px 10px; cursor: pointer; }
 #list button:hover { background: var(--accent-soft); }
@@ -113,6 +114,7 @@ dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top
   <aside>
     <h1>Реплеи</h1>
     <p id="folder"></p>
+    <button id="choose" class="step">Выбрать папку…</button>
     <ul id="list"></ul>
   </aside>
   <main>
@@ -347,7 +349,12 @@ function fillPicks() {
 }
 
 async function loadCompare(pickChanged) {
-  if (!$("pick-a").value) return;
+  if (!$("pick-a").value || !$("pick-b").value) {
+    cmpRequest++;
+    for (const id of ["minutes", "rows"]) $(id).replaceChildren();
+    $("cmp-note").textContent = "Сравнивать нечего: в папке нет реплеев.";
+    return;
+  }
   const mine = ++cmpRequest;
   const [a, pa] = JSON.parse($("pick-a").value), [b, pb] = JSON.parse($("pick-b").value);
   const data = await api("compare", {a, pa, b, pb});
@@ -520,17 +527,43 @@ $("workers").onchange = () => current && drawBuilds();
 $("pick-a").onchange = $("pick-b").onchange = () => loadCompare(true).catch(showError);
 $("until").oninput = $("all-units").onchange = $("cmp-workers").onchange = () => comparison && drawCompare();
 
-(async () => {
+async function loadLibrary() {
   const [data, saved] = await Promise.all([api("replays"), api("references")]);
   library = data.replays;
   icons = new Set(data.icons);
   $("folder").textContent = data.folder;
+  current = comparison = null;
+  for (const id of ["pick-a", "pick-b"]) $(id).replaceChildren();     // прежний выбор был из другой папки
   drawList();
   setReferences(saved);
   const first = library.find(r => !r.error);
   if (first) await openGame(first.file);
-  else { $("title").textContent = "Реплеев нет"; $("meta").textContent = "Положите файлы .SC2Replay в папку и обновите страницу."; }
-})().catch(showError);
+  else {
+    gameRequest++;      // ответ о партии из прежней папки уже не нужен
+    stateRequest++;
+    $("players").replaceChildren();
+    $("title").textContent = "Реплеев нет";
+    $("meta").textContent = "В этой папке нет файлов .SC2Replay (вложенные папки не просматриваются). Выберите другую или положите реплеи сюда и обновите страницу.";
+  }
+}
+
+$("choose").onclick = async () => {
+  const button = $("choose"), label = button.textContent;
+  button.disabled = true;
+  button.textContent = "Выберите папку в окне…";
+  try {
+    const {changed} = await send("folder/choose", "{}", "application/json");
+    showError(null);
+    if (changed) {
+      button.textContent = "Читаю реплеи…";
+      await loadLibrary();
+      if (!$("cmp").hidden) await loadCompare();
+    }
+  } catch (e) { showError(e); }
+  finally { button.disabled = false; button.textContent = label; }
+};
+
+loadLibrary().catch(showError);
 </script>
 </body>
 </html>

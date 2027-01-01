@@ -287,7 +287,7 @@ def main():
                    help="показать до N расхождений по каждому показателю состояния")
     c.set_defaults(run=check)
     w = sub.add_parser("web", help="открыть страницу в браузере")
-    w.add_argument("folder", nargs="?", default="replays", help="папка с реплеями, по умолчанию replays")
+    w.add_argument("folder", nargs="?", help="папка с реплеями, по умолчанию последняя выбранная на странице или replays")
     w.add_argument("--port", type=int, default=8765)
     w.add_argument("--no-browser", action="store_true", help="не открывать браузер")
     w.set_defaults(run=lambda a: serve(a.folder, a.port, not a.no_browser))

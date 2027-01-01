@@ -73,7 +73,8 @@ class Requests(unittest.TestCase):
             patch = mock.patch.object(web, name, value)
             patch.start()
             self.addCleanup(patch.stop)
-        self.server = web.make_server(folder, 0, Path(tmp.name) / "icons", Path(tmp.name) / "reference")
+        self.server = web.make_server(folder, 0, Path(tmp.name) / "icons", Path(tmp.name) / "reference",
+                                      Path(tmp.name) / "settings.json")
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
